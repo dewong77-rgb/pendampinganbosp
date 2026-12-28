@@ -1,0 +1,5 @@
+# Workbook dan data kegiatan tidak masuk repo
+*.xlsx
+workbook/
+node_modules/
+.vercel/
