@@ -341,9 +341,17 @@ function pindah(ke) {
 }
 
 // Kirim bagian yang berubah. Permintaan diantre agar tidak saling mendahului.
-var antrean = Promise.resolve();
+// Yang menunggu cukup satu per lokus: saat gilirannya tiba, semua perubahan terbaru ikut terkirim.
+var antrean = Promise.resolve(), menunggu = null;
 function simpanServer(f, status) {
-  var kerja = antrean.then(async function () {
+  if (menunggu && menunggu.f === f) {
+    if (status === 'selesai') menunggu.status = status;
+    return menunggu.kerja;
+  }
+  var giliran = menunggu = { f: f, status: status };
+  var kerja = giliran.kerja = antrean.then(async function () {
+    if (menunggu === giliran) menunggu = null;
+    status = giliran.status;
     var kunci = Object.keys(f.ubah), body = { idLokus: f.id, status: status, jawaban: {} }, terkirim = {};
     kunci.forEach(function (k) { terkirim[k] = JSON.stringify(ambilNilai(f.isi, k)); setNilai(body, k, ambilNilai(f.isi, k)); });
     function terima(server) {
