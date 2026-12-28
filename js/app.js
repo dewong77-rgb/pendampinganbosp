@@ -1,6 +1,6 @@
 var $app = document.getElementById('app');
 var F = null; // isian lokus yang sedang dibuka
-var K = { draft: 'bosp27_draft_', laporan: 'bosp27_laporan_', last: 'bosp27_last', hadir: 'bosp27_hadir' };
+var K = { draft: 'bosp27_draft_', laporan: 'bosp27_laporan_', last: 'bosp27_last', hadir: 'bosp27_hadir', ringkas: 'bosp27_ringkas' };
 var JENIS = { Sekolah: 'Satuan pendidikan', Dinas: 'Dinas pendidikan', BPMP: 'BPMP/BBPMP' };
 
 // ------------------------------------------------------------ router
@@ -8,6 +8,7 @@ var tiketRute = 0; // hasil muat yang terlambat tidak boleh menimpa halaman yang
 function rute() {
   var p = location.hash.replace(/^#\/?/, '').split('/'), arg = p[1] ? decodeURIComponent(p[1]) : '';
   tiketRute++;
+  if (F && F.kotor) { simpanDraftLokal(F); kirimOtomatis(F); }
   F = null;
   window.scrollTo(0, 0);
   $app.oninput = $app.onchange = $app.onclick = null;
@@ -72,14 +73,15 @@ async function tampilBeranda() {
     if (kabList.indexOf(kab) < 0) kab = '';
     simpanLokal(K.last, { prov: prov, kab: kab });
     var daftar = lokProv.filter(function (s) { return s.kabKota === kab; }), t = daftar.length ? timDari(m, daftar[0].idTim) : null;
-    $app.innerHTML = '<div class="kartu"><h2>1. Pilih provinsi</h2><div class="seg">' +
-      provList.map(function (p) {
-        var n = m.lokus.filter(function (x) { return x.provinsi === p; }).length;
-        return '<button class="' + (p === prov ? 'aktif' : '') + '" data-prov="' + esc(p) + '"><b>' + esc(p) + '</b><small>' + n + ' lokus</small></button>';
-      }).join('') + '</div><h2>2. Pilih kabupaten atau kota</h2>' +
-      '<select id="selKab" class="input" aria-label="Kabupaten atau kota"><option value="">Pilih...</option>' +
-      kabList.map(function (x) { return '<option' + (x === kab ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
-      (daftar.length ? '<h2 class="judul-luar">3. Pilih lokus</h2>' + (t ? '<p class="kecil judul-luar">Petugas: ' + esc(t.petugas.join(', ')) + '</p>' : '') : '') +
+    var pilih = '<div class="kartu"><h2>Pilih tim Anda</h2><p class="kecil">Cukup sekali. HP ini akan mengingatnya. Baru pertama kali? <a href="#/panduan">Baca panduan singkat</a>.</p><div class="seg">' +
+      provList.map(function (p) { return '<button class="' + (p === prov ? 'aktif' : '') + '" data-prov="' + esc(p) + '"><b>' + esc(p) + '</b></button>'; }).join('') + '</div>' +
+      kabList.map(function (x) {
+        var arr = lokProv.filter(function (s) { return s.kabKota === x; }), tm = timDari(m, arr[0].idTim);
+        return '<button class="pilih-tim" data-kab="' + esc(x) + '"><b>' + esc(x) + '</b><span>' + arr.length + ' lokus</span><small>' + esc(tm ? tm.petugas.join(', ') : '') + '</small></button>';
+      }).join('') + '</div>';
+    var terpilih = '<div class="kartu tim-aktif"><div><b>' + esc(kab) + '</b><div class="kecil">' + esc(prov) + (t ? '<br>' + esc(t.petugas.join(', ')) : '') + '</div></div><button class="btn" id="gantiTim">Ganti</button></div>' +
+      '<h2 class="judul-luar">Pilih lokus yang dikunjungi</h2>';
+    $app.innerHTML = (daftar.length ? terpilih : pilih) +
       daftar.map(function (s) {
         return '<a class="kartu lokus" href="#/isi/' + encodeURIComponent(s.idLokus) + '"><div><b>' + esc(s.nama) + '</b><div class="kecil">' +
           (s.jenis === 'Sekolah' ? 'NPSN ' + esc(s.npsn) + (s.penerimaKinerja === 'Ya' ? ' · Penerima BOS Kinerja' : '') : '<span class="lencana upt">' + esc(JENIS[s.jenis]) + '</span>') +
@@ -88,7 +90,8 @@ async function tampilBeranda() {
       (t ? '<a class="btn besar" href="#/laporan/' + encodeURIComponent(t.idTim) + '">Laporan Word tim ini</a>' : '') +
       '<p class="kecil tengah"><a href="#" id="muatUlang">Muat ulang data lokus dan petugas</a></p>';
     $app.querySelectorAll('[data-prov]').forEach(function (b) { b.onclick = function () { prov = b.getAttribute('data-prov'); kab = ''; gambar(); }; });
-    document.getElementById('selKab').onchange = function (e) { kab = e.target.value; gambar(); };
+    $app.querySelectorAll('[data-kab]').forEach(function (b) { b.onclick = function () { kab = b.getAttribute('data-kab'); gambar(); window.scrollTo(0, 0); }; });
+    if (daftar.length) document.getElementById('gantiTim').onclick = function () { kab = ''; gambar(); };
     document.getElementById('muatUlang').onclick = async function (e) {
       e.preventDefault(); muat('Memuat ulang...');
       try { await apiGet('bersihkanCache'); await ambilMaster(true); toast('Data diperbarui'); } catch (er) { toast(er.message, 'galat'); }
@@ -96,9 +99,10 @@ async function tampilBeranda() {
     };
   }
   gambar();
-  apiGetProgress().then(function (p) {
+  // Tunggu kiriman yang masih berjalan supaya status lokus yang baru ditinggalkan sudah benar.
+  antrean.then(apiGetProgress).then(function (p) {
     p.lokus.forEach(function (s) { status[s.idLokus] = s; });
-    if (tiket === tiketRute && document.activeElement !== document.getElementById('selKab')) gambar();
+    if (tiket === tiketRute) gambar();
   }).catch(function (e) { console.error('progres beranda', e); });
 }
 
@@ -112,10 +116,12 @@ function setNilai(isi, k, v) { if (k.indexOf('j:') === 0) isi.jawaban[k.slice(2)
 function salin(x) { return JSON.parse(JSON.stringify(x)); }
 
 // Terapkan isian server, kecuali bagian yang masih berubah di perangkat ini.
-function terapkanServer(f, server) {
+// `dikirim`: kunci yang baru saja dikirim dari sini. Nilainya tetap yang di layar, karena server merapikan baris kosong.
+function terapkanServer(f, server, dikirim) {
+  function lewati(k) { return f.ubah[k] || (dikirim || []).indexOf(k) >= 0; }
   f.status = server.status; f.adaServer = true;
-  BIDANG.forEach(function (k) { if (!f.ubah[k]) f.isi[k] = salin(server[k] === undefined ? f.isi[k] : server[k]); });
-  for (var id in server.jawaban) if (!f.ubah['j:' + id]) f.isi.jawaban[id] = server.jawaban[id];
+  BIDANG.forEach(function (k) { if (!lewati(k)) f.isi[k] = salin(server[k] === undefined ? f.isi[k] : server[k]); });
+  for (var id in server.jawaban) if (!lewati('j:' + id)) f.isi.jawaban[id] = server.jawaban[id];
 }
 
 async function tampilForm(id) {
@@ -143,14 +149,25 @@ async function tampilForm(id) {
       F.kabar = (kabar ? kabar + ' ' : '') + 'Petugas dan pendamping disalin dari lokus sebelumnya. Periksa lagi.';
     }
   }
+  // Tempat wawancara diisi awal dengan nama kantornya, petugas tinggal mengganti bila berbeda.
+  F.langkah[0].butir.forEach(function (b) {
+    if (b.sub === 'Tempat wawancara' && kosong(F.isi.jawaban[b.idButir])) { F.isi.jawaban[b.idButir] = s.nama; F.ubah['j:' + b.idButir] = 1; }
+  });
+  // Isian yang pernah dibuka dilanjutkan dari bagian pertama yang belum lengkap.
+  if (server || lokal) {
+    while (F.step < F.langkah.length - 1 && langkahLengkap(F.langkah[F.step])) F.step++;
+    if (F.step && !F.kabar && F.status !== 'selesai') F.kabar = 'Dilanjutkan dari bagian yang belum lengkap.';
+  }
   gambarForm();
 }
 
 function susunLangkah(m, s) {
-  var l = [{ id: 'hadir', judul: 'Kehadiran' }];
+  // Satu langkah per bagian instrumen, sama dengan urutan dokumen. Bagian Kehadiran menyatu dengan langkah pertama.
+  var l = [{ id: 'hadir', judul: 'Kehadiran', butir: [] }];
   Aturan.butirLokus(m.bank, s).forEach(function (b) {
-    var x = Aturan.langkah(b), akhir = l[l.length - 1];
-    if (akhir.id !== x.kode + x.judul) { akhir = { id: x.kode + x.judul, kode: x.kode, judul: x.judul, butir: [] }; l.push(akhir); }
+    if (b.bagian === 'Kehadiran') return l[0].butir.push(b);
+    var akhir = l[l.length - 1];
+    if (akhir.id !== b.bagian) { akhir = { id: b.bagian, judul: b.bagian.replace(/^[A-Z]\s+/, ''), butir: [] }; l.push(akhir); }
     akhir.butir.push(b);
   });
   l.push({ id: 'periksa', judul: 'Periksa dan kirim' });
@@ -169,36 +186,47 @@ function kekurangan() {
   var k = kurangHadir().map(function (x) { return { label: x, langkah: 0 }; });
   hitungF().kurang.forEach(function (x) {
     for (var i = 0; i < F.langkah.length; i++)
-      if ((F.langkah[i].butir || []).some(function (b) { return b.idButir === x.id; })) k.push({ label: x.label, langkah: i });
+      if ((F.langkah[i].butir || []).some(function (b) { return b.idButir === x.id; })) k.push({ label: x.label, langkah: i, butir: x.id, nomor: F.langkah[i].id === 'hadir' ? 0 : F.langkah[i].butir.filter(function (b) { return b.idButir === x.id; })[0].nomor });
   });
   return k;
 }
 function langkahLengkap(l) {
-  if (l.id === 'hadir') return !kurangHadir().length;
+  if (l.id === 'hadir' && kurangHadir().length) return false;
   return !!l.butir && l.butir.every(function (b) { return !b.wajib || !kosong(F.isi.jawaban[b.idButir]); });
 }
 
+function labelLangkah(l) {
+  if (l.id === 'periksa') return 'Kirim';
+  if (l.id === 'hadir') return 'Kehadiran';
+  return l.judul + ' <small>' + l.butir.filter(function (b) { return !kosong(F.isi.jawaban[b.idButir]); }).length + '/' + l.butir.length + '</small>';
+}
+
 // ------------------------------------------------------------ isian: tampilan
+function htmlPegangan(jenis) {
+  var p = PEGANGAN[jenis];
+  return '<p><b>' + esc(p.judul) + '</b></p>' + (p.dasar ? '<p class="kecil">' + esc(p.dasar) + '</p>' : '') +
+    '<ul class="pegangan">' + p.butir.map(function (x) { return '<li><b>' + esc(x[0]) + '.</b> ' + esc(x[1]) + '</li>'; }).join('') + '</ul>';
+}
 function htmlProfil() {
-  var s = F.s, h = '<details class="kartu profil"' + (F.step === 0 ? ' open' : '') + '><summary>';
+  var s = F.s, h = '<details class="kartu profil"><summary>';
   if (s.jenis !== 'Sekolah') {
     return h + 'Pegangan petugas</summary><div class="profil-isi"><p>Untuk setiap pertanyaan: sampaikan data, minta konfirmasi, lalu tanyakan tindak lanjutnya.</p>' +
-      '<p class="kecil">Data yang tampil hanya untuk ' + esc(s.provinsi) + ', posisi 23 Desember 2026 kecuali disebut lain. Minta angka terbaru bila narasumber memilikinya. Panduan ini tidak dibagikan kepada narasumber.</p></div></details>';
+      '<p class="kecil">Data yang tampil hanya untuk ' + esc(s.provinsi) + ', posisi 23 Desember 2026 kecuali disebut lain. Minta angka terbaru bila narasumber memilikinya. Tulis semua jawaban, termasuk angka yang perlu diperbaiki dan tindak lanjut yang disebutkan. Panduan ini tidak dibagikan kepada narasumber.</p>' + htmlPegangan(s.jenis) + '</div></details>';
   }
   function baris(nama, pagu, real) {
     return '<tr><td>' + nama + '</td><td>' + esc(ribuan(pagu)) + '</td><td>' + esc(ribuan(real)) + '</td><td><b>' + esc(persen(real, pagu)) + '</b></td></tr>';
   }
   function status(v) { return kosong(v) ? '' : '<span class="lencana ' + (/sudah/i.test(v) ? 'ok' : 'sedang') + '">' + esc(v) + '</span>'; }
   var kin = s.penerimaKinerja === 'Ya';
-  return h + 'Profil realisasi per 23 Desember 2026</summary><div class="profil-isi"><table class="tabel-kecil"><thead><tr><th></th><th>Pagu (Rp)</th><th>Realisasi (Rp)</th><th>%</th></tr></thead><tbody>' +
+  return h + 'Profil sekolah <span class="kecil">Realisasi Reguler ' + esc(persen(s.realisasiReguler, s.paguReguler) || '-') + (kin ? ', Kinerja ' + esc(persen(s.realisasiKinerja, s.paguKinerja) || '-') : '') + '</span></summary><div class="profil-isi"><table class="tabel-kecil"><thead><tr><th></th><th>Pagu (Rp)</th><th>Realisasi (Rp)</th><th>%</th></tr></thead><tbody>' +
     baris('BOS Reguler', s.paguReguler, s.realisasiReguler) + (kin ? baris('BOS Kinerja', s.paguKinerja, s.realisasiKinerja) : '') + '</tbody></table>' +
     '<div class="chips-profil">' + (kin ? status(s.statusRkas) + status(s.statusBku) : '<span class="lencana">Bukan penerima BOS Kinerja</span>') + '</div>' +
     (s.kegiatanSebelumnya ? '<p class="kecil">Pernah dikunjungi: ' + esc(s.kegiatanSebelumnya) + '</p>' : '') +
-    '<p class="kecil">Sumber: Dapomart. Pakai sebagai bahan konfirmasi, bukan jawaban.</p></div></details>';
+    '<p class="kecil">Sumber: Dapomart, 23 Desember 2026. Pakai sebagai bahan konfirmasi, bukan jawaban.</p>' + htmlPegangan('Sekolah') + '</div></details>';
 }
 
 function teksTerisi(hit) {
-  return hit.terisi + ' dari ' + hit.total + ' pertanyaan terisi' + (F.status === 'selesai' ? ' · sudah dikirim selesai' : '');
+  return hit.terisi + ' dari ' + hit.total + ' isian terisi' + (F.status === 'selesai' ? ' · sudah dikirim selesai' : '');
 }
 function gambarForm() {
   var hit = hitungF(), l = F.langkah[F.step], n = F.langkah.length, s = F.s;
@@ -206,25 +234,43 @@ function gambarForm() {
     '<div class="kecil">' + (s.npsn ? 'NPSN ' + esc(s.npsn) : esc(JENIS[s.jenis])) + ' · ' + esc(s.kabKota) + ' · ' + esc(s.provinsi) + '</div>' +
     '<div class="bar"><div style="width:' + (hit.total ? hit.terisi / hit.total * 100 : 0) + '%"></div></div><div class="kecil" id="infoTerisi">' + teksTerisi(hit) + '</div>' +
     '<div class="titik">' + F.langkah.map(function (x, i) {
-      return '<button class="' + (i === F.step ? 'aktif ' : '') + (langkahLengkap(x) ? 'lengkap' : '') + '" data-ke="' + i + '" aria-label="' + esc(x.judul) + '" title="' + esc(x.judul) + '">' + esc(x.kode || (i ? 'Kirim' : 'Hadir')) + '</button>';
+      return '<button class="' + (i === F.step ? 'aktif ' : '') + (langkahLengkap(x) ? 'lengkap' : '') + '" data-ke="' + i + '"' + (i === F.step ? ' aria-current="step"' : '') + '>' + labelLangkah(x) + '</button>';
     }).join('') + '</div></div>' + htmlProfil() + (F.kabar ? '<div class="info">' + esc(F.kabar) + '</div>' : '') +
-    '<div class="kartu"><div class="kecil">Langkah ' + (F.step + 1) + ' dari ' + n + '</div><h2>' + (l.kode ? esc(l.kode) + '. ' : '') + esc(l.judul) + '</h2>' +
-    (l.id === 'hadir' ? htmlHadir() : l.id === 'periksa' ? htmlPeriksa(hit) : l.butir.map(htmlButir).join('')) + '</div>' +
-    '<div class="navbawah"><button class="btn" data-aksi="mundur"' + (F.step ? '' : ' disabled') + '>Kembali</button><button class="btn" data-aksi="draft">Simpan</button>' +
+    '<div class="kartu" id="kartuIsi"><div class="kecil">Langkah ' + (F.step + 1) + ' dari ' + n + '</div><h2>' + esc(l.judul) + '</h2>' +
+    (l.id === 'hadir' ? htmlHadir() : l.id === 'periksa' ? htmlPeriksa(hit) : htmlBagian(l)) + '</div>' +
+    '<div class="navbawah"><div class="status-simpan" id="statusSimpan" role="status"></div><button class="btn" data-aksi="mundur"' + (F.step ? '' : ' disabled') + '>Kembali</button><button class="btn" data-aksi="draft">Simpan</button>' +
     (F.step < n - 1 ? '<button class="btn utama" data-aksi="maju">Lanjut</button>' : '') + '</div>';
   pasangForm();
   document.querySelectorAll('textarea').forEach(tinggiOtomatis);
-  var a = document.querySelector('.titik .aktif');
-  if (a) a.scrollIntoView({ inline: 'center', block: 'nearest' });
+  tampilStatus();
+}
+function tampilStatus() {
+  var el = document.getElementById('statusSimpan');
+  if (!el || !F) return;
+  var x = F.mengirim ? ['Menyimpan...', ''] : F.gagal ? ['Belum terkirim, aman di HP ini. Dicoba lagi otomatis.', 'gagal'] :
+    F.kotor ? ['Perubahan tersimpan di HP, segera dikirim', ''] : F.jamSimpan ? ['Tersimpan di server pukul ' + F.jamSimpan, 'ok'] : ['Isian tersimpan otomatis', ''];
+  el.textContent = x[0]; el.className = 'status-simpan ' + x[1];
 }
 function tinggiOtomatis(t) { t.style.height = 'auto'; t.style.height = Math.max(t.scrollHeight + 2, 96) + 'px'; }
+
+// Pertanyaan satu bagian, dengan judul sub bagian seperti di dokumen instrumen.
+function htmlBagian(l) {
+  var ringkas = !!bacaLokal(K.ringkas), sub = '';
+  return '<div class="mode"><span>Pendalaman</span><button data-ringkas="" class="' + (ringkas ? '' : 'aktif') + '">Tampilkan</button><button data-ringkas="1" class="' + (ringkas ? 'aktif' : '') + '">Ringkas</button></div>' +
+    l.butir.map(function (b) {
+      var judul = b.sub !== sub ? '<h3 class="sub">' + esc(b.sub.replace(/^\d+\.([A-Z])\s+/, '$1. ')) + '</h3>' : '';
+      sub = b.sub;
+      return judul + htmlButir(b, ringkas);
+    }).join('');
+}
 
 function htmlHadir() {
   var i = F.isi, tim = F.tim ? F.tim.petugas : [];
   var daftar = tim.concat(i.petugasHadir.filter(function (p) { return tim.indexOf(p) < 0; }));
   var sisa = F.m.petugas.filter(function (p) { return daftar.indexOf(p.nama) < 0; });
   return '<label class="lbl" for="tgl">Tanggal pelaksanaan</label><input type="date" id="tgl" class="input" data-f="tanggalPelaksanaan" value="' + esc(i.tanggalPelaksanaan) + '">' +
-    '<div class="lbl">Petugas yang hadir</div><div class="cek-daftar">' + daftar.map(function (p) {
+    F.langkah[0].butir.map(function (b) { return '<label class="lbl" for="b_' + esc(b.idButir) + '">' + esc(b.pertanyaan) + '</label>' + inputButir(b); }).join('') +
+    '<div class="lbl">Petugas yang hadir</div>' + (tim.length > 1 && tim.some(function (p) { return i.petugasHadir.indexOf(p) < 0; }) ? '<button class="chip" data-aksi="semuaHadir">Semua anggota tim hadir</button>' : '') + '<div class="cek-daftar">' + daftar.map(function (p) {
       return '<label class="cek"><input type="checkbox" data-petugas="' + esc(p) + '"' + (i.petugasHadir.indexOf(p) >= 0 ? ' checked' : '') + '><span>' + esc(p) + '</span></label>';
     }).join('') + '</div><select class="input" data-pilpetugas aria-label="Tambah petugas"><option value="">+ Tambah petugas dari tim lain...</option>' +
     sisa.map(function (p) { return '<option>' + esc(p.nama) + '</option>'; }).join('') + '<option value="__lain">Petugas lain (ketik sendiri)</option></select>' +
@@ -246,14 +292,15 @@ function htmlResponden() {
 }
 
 function daftarHtml(kelas, judul, arr) {
-  return arr.length ? '<div class="' + kelas + '"><span>' + esc(judul) + '</span><ul>' + arr.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul></div>' : '';
+  return arr.length ? '<div class="' + kelas + '">' + (judul ? '<span>' + esc(judul) + '</span>' : '') + '<ul>' + arr.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul></div>' : '';
 }
-function htmlButir(b) {
+function htmlButir(b, ringkas) {
   var data = (b.data[F.s.provinsi] || []).slice(), sumber = /^\(.*\)$/.test(data[0] || '') ? ' ' + data.shift() : '';
-  return '<div class="butir"><label class="butir-teks" for="b_' + esc(b.idButir) + '">' + b.nomor + '. ' + esc(b.pertanyaan) + (b.wajib ? '' : ' <i>(boleh dikosongkan)</i>') + '</label>' +
-    daftarHtml('data-prov', 'Data ' + F.s.provinsi + sumber, data) + daftarHtml('data-prov', b.keterangan[0] || '', b.keterangan.slice(1)) +
-    daftarHtml('pendalaman', F.s.jenis === 'Sekolah' ? 'Pendalaman bila jawaban belum lengkap' : 'Gali lebih lanjut', b.pendalaman) +
-    (b.cermati ? '<p class="cermati"><b>Cermati:</b> ' + esc(b.cermati) + '</p>' : '') + inputButir(b) + '</div>';
+  var bantu = daftarHtml('pendalaman', '', b.pendalaman) + daftarHtml('pendalaman', b.keterangan[0] || '', b.keterangan.slice(1));
+  return '<div class="butir' + (kosong(F.isi.jawaban[b.idButir]) ? '' : ' terisi') + '"><label class="butir-teks" for="b_' + esc(b.idButir) + '"><span class="nomor">' + b.nomor + '</span><span>' + esc(b.pertanyaan) + (b.wajib ? '' : ' <i>(boleh dikosongkan)</i>') + '</span></label>' +
+    daftarHtml('data-prov', 'Data ' + F.s.provinsi + sumber, data) + (b.cermati ? '<p class="cermati"><b>Cermati:</b> ' + esc(b.cermati) + '</p>' : '') +
+    (bantu ? '<details class="bantu"' + (ringkas ? '' : ' open') + '><summary>' + (F.s.jenis === 'Sekolah' ? 'Pendalaman bila jawaban belum lengkap' : 'Gali lebih lanjut') + '</summary>' + bantu + '</details>' : '') +
+    inputButir(b) + '</div>';
 }
 function inputButir(b) {
   var id = esc(b.idButir), v = F.isi.jawaban[b.idButir] || '', dasar = ' id="b_' + id + '" class="input" data-j="' + id + '"';
@@ -262,16 +309,26 @@ function inputButir(b) {
   if (b.tipe === 'Angka') return '<input inputmode="decimal"' + dasar + ' value="' + esc(v) + '">';
   if (b.tipe === 'Teks Singkat') return '<input' + dasar + ' value="' + esc(v) + '">';
   return '<textarea' + dasar + ' placeholder="Tulis kesimpulan jawaban">' + esc(v) + '</textarea>' +
-    '<button class="chip kecil-chip" data-aksi="tidakAda" data-id="' + id + '">Responden tidak punya jawaban</button>';
+    '<button class="chip kecil-chip" data-aksi="tidakAda" data-id="' + id + '">' + (F.s.jenis === 'Sekolah' ? 'Responden' : 'Narasumber') + ' tidak punya jawaban</button>';
 }
 
+// Kehadiran disebut satu per satu, pertanyaan cukup nomornya per bagian supaya daftar tetap pendek.
+function htmlKurang(k) {
+  function tautan(x, teks) { return '<a href="#" data-ke="' + x.langkah + '" data-butir="' + esc(x.butir || '') + '">' + esc(teks) + '</a>'; }
+  return F.langkah.map(function (l, i) {
+    var arr = k.filter(function (x) { return x.langkah === i; });
+    if (!arr.length) return '';
+    if (!i) return arr.map(function (x) { return '<li>' + tautan(x, x.label) + '</li>'; }).join('');
+    return '<li>' + esc(l.judul) + ', nomor:<div class="nomor-kurang">' + arr.map(function (x) { return tautan(x, x.nomor); }).join('') + '</div></li>';
+  }).join('');
+}
 function htmlPeriksa(hit) {
   var k = kekurangan();
-  return '<p>' + hit.terisi + ' dari ' + hit.total + ' pertanyaan terisi. Responden: ' + F.isi.responden.length + '. Petugas hadir: ' + F.isi.petugasHadir.length + '.</p>' +
-    (k.length ? '<div class="peringatan"><b>' + k.length + ' bagian belum lengkap:</b><ul>' + k.map(function (x) { return '<li><a href="#" data-ke="' + x.langkah + '">' + esc(x.label) + '</a></li>'; }).join('') + '</ul></div>'
+  return '<p>' + hit.terisi + ' dari ' + hit.total + ' isian terisi. Responden: ' + F.isi.responden.length + '. Petugas hadir: ' + F.isi.petugasHadir.length + '.</p>' +
+    (k.length ? '<div class="peringatan"><b>' + k.length + ' bagian belum lengkap:</b><ul>' + htmlKurang(k) + '</ul></div>'
       : '<div class="info ok">Semua bagian wajib terisi. Periksa sekali lagi, lalu kirim.</div>') +
     '<button class="btn utama besar" data-aksi="kirim"' + (k.length ? ' disabled' : '') + '>' + (F.status === 'selesai' ? 'Simpan perubahan' : 'Kirim sebagai selesai') + '</button>' +
-    (k.length ? '<p class="kecil">Belum lengkap? Ketuk Simpan. Isian bisa dilanjutkan kapan saja, juga dari HP lain.</p>' : '');
+    (k.length ? '<p class="kecil">Belum lengkap? Tidak apa-apa, isian sudah tersimpan. Lanjutkan kapan saja, juga dari HP lain.</p>' : '');
 }
 
 // ------------------------------------------------------------ isian: interaksi
@@ -280,20 +337,29 @@ function simpanDraftLokal(f) {
   else hapusLokal(K.draft + f.id);
 }
 var draftTunda = debounce(simpanDraftLokal, 400);
+// Simpan otomatis ke server setelah petugas berhenti mengetik. Bila gagal, dicoba lagi sampai terkirim.
+function kirimOtomatis(f) {
+  if (F !== f || !f.kotor) return;
+  simpanServer(f, 'draft').catch(function (er) { console.error('simpan otomatis', er); ulangTunda(f); });
+}
+var kirimTunda = debounce(kirimOtomatis, 12000), ulangTunda = debounce(kirimOtomatis, 30000);
+window.addEventListener('online', function () { if (F) kirimOtomatis(F); });
+document.addEventListener('visibilitychange', function () { if (document.hidden && F) { simpanDraftLokal(F); kirimOtomatis(F); } });
 function ubah(k, v) {
   setNilai(F.isi, k, v); F.ubah[k] = 1; F.kotor = true;
-  draftTunda(F);
+  draftTunda(F); kirimTunda(F); tampilStatus();
   if (/^(petugasHadir|pendamping)/.test(k)) simpanLokal(K.hadir, { idTim: F.s.idTim, petugas: F.isi.petugasHadir, nama: F.isi.pendampingNama, instansi: F.isi.pendampingInstansi });
   var hit = hitungF();
   document.getElementById('infoTerisi').textContent = teksTerisi(hit);
   document.querySelector('.bar > div').style.width = (hit.total ? hit.terisi / hit.total * 100 : 0) + '%';
-  document.querySelectorAll('.titik button').forEach(function (el, i) { el.classList.toggle('lengkap', langkahLengkap(F.langkah[i])); });
+  document.querySelectorAll('.titik button').forEach(function (el, i) { el.classList.toggle('lengkap', langkahLengkap(F.langkah[i])); el.innerHTML = labelLangkah(F.langkah[i]); });
 }
 
+function tandaiTerisi(el) { var b = el.closest('.butir'); if (b) b.classList.toggle('terisi', !kosong(el.value)); }
 function pasangForm() {
   $app.oninput = function (e) {
     var el = e.target;
-    if (el.hasAttribute('data-j')) { ubah('j:' + el.getAttribute('data-j'), el.value); if (el.tagName === 'TEXTAREA') tinggiOtomatis(el); }
+    if (el.hasAttribute('data-j')) { ubah('j:' + el.getAttribute('data-j'), el.value); tandaiTerisi(el); if (el.tagName === 'TEXTAREA') tinggiOtomatis(el); }
     else if (el.hasAttribute('data-f')) ubah(el.getAttribute('data-f'), el.value);
     else if (el.hasAttribute('data-r')) { F.isi.responden[Number(el.getAttribute('data-r'))][el.getAttribute('data-rf')] = el.value; ubah('responden', F.isi.responden); }
   };
@@ -309,15 +375,25 @@ function pasangForm() {
     }
   };
   $app.onclick = function (e) {
-    var t = e.target.closest('[data-aksi],[data-ke]');
+    var t = e.target.closest('[data-aksi],[data-ke],[data-ringkas]');
     if (!t) return;
-    if (t.hasAttribute('data-ke')) { e.preventDefault(); return pindah(Number(t.getAttribute('data-ke'))); }
+    if (t.hasAttribute('data-ringkas')) {
+      var ringkas = !!t.getAttribute('data-ringkas'); simpanLokal(K.ringkas, ringkas);
+      document.querySelectorAll('.bantu').forEach(function (d) { d.open = !ringkas; });
+      document.querySelectorAll('[data-ringkas]').forEach(function (x) { x.classList.toggle('aktif', x === t); });
+      return;
+    }
+    if (t.hasAttribute('data-ke')) { e.preventDefault(); return pindah(Number(t.getAttribute('data-ke')), t.getAttribute('data-butir')); }
     var a = t.getAttribute('data-aksi'), r = F.isi.responden;
     if (a === 'maju') return pindah(F.step + 1);
     if (a === 'mundur') return pindah(F.step - 1);
     if (a === 'draft') return kirim('draft', t);
     if (a === 'kirim') return kirim('selesai', t);
-    if (a === 'tambahPetugas') {
+    if (a === 'semuaHadir') {
+      ubah('petugasHadir', F.tim.petugas.concat(F.isi.petugasHadir.filter(function (p) { return F.tim.petugas.indexOf(p) < 0; })));
+      document.querySelectorAll('[data-petugas]').forEach(function (c) { c.checked = F.isi.petugasHadir.indexOf(c.getAttribute('data-petugas')) >= 0; });
+      t.remove();
+    } else if (a === 'tambahPetugas') {
       var nm = document.getElementById('petugasBaru').value.trim();
       if (nm && F.isi.petugasHadir.indexOf(nm) < 0) { F.petugasLain = false; ubah('petugasHadir', F.isi.petugasHadir.concat(nm)); gambarForm(); }
     } else if (a === 'tambahPeran' || a === 'hapusResp') {
@@ -329,15 +405,18 @@ function pasangForm() {
     } else if (a === 'tidakAda') {
       var ta = document.getElementById('b_' + t.getAttribute('data-id'));
       if (!kosong(ta.value)) return toast('Jawaban sudah terisi. Kosongkan dulu bila ingin menggantinya.');
-      ta.value = 'Responden tidak memiliki jawaban.'; ubah('j:' + t.getAttribute('data-id'), ta.value);
+      ta.value = (F.s.jenis === 'Sekolah' ? 'Responden' : 'Narasumber') + ' tidak memiliki jawaban.'; ubah('j:' + t.getAttribute('data-id'), ta.value); tandaiTerisi(ta);
     }
   };
 }
 
-function pindah(ke) {
+function pindah(ke, butir) {
   if (ke < 0 || ke >= F.langkah.length) return;
-  if (F.kotor) simpanServer(F, 'draft').catch(function (er) { console.error('simpan otomatis', er); toast('Belum tersimpan di server, aman di perangkat ini.', 'galat'); });
+  kirimOtomatis(F);
   F.step = ke; F.kabar = ''; gambarForm(); window.scrollTo(0, 0);
+  if (ke) document.getElementById('kartuIsi').scrollIntoView();
+  var el = butir && document.getElementById('b_' + butir);
+  if (el) { el.closest('.butir,.kartu').scrollIntoView(); el.focus({ preventScroll: true }); }
 }
 
 // Kirim bagian yang berubah. Permintaan diantre agar tidak saling mendahului.
@@ -357,14 +436,33 @@ function simpanServer(f, status) {
     function terima(server) {
       kunci.forEach(function (k) { if (JSON.stringify(ambilNilai(f.isi, k)) === terkirim[k]) delete f.ubah[k]; });
       f.kotor = Object.keys(f.ubah).length > 0;
-      terapkanServer(f, server);
+      terapkanServer(f, server, kunci);
       simpanDraftLokal(f);
+      f.jamSimpan = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      if (F === f) segarkanLayar();
     }
     simpanLokal(K.draft + f.id, { isi: f.isi, ubah: f.ubah });
-    try { var r = await apiSimpanIsian(body); terima(r); return r; } catch (e) { if (e.isian) terima(e.isian); throw e; }
+    f.mengirim = true; f.gagal = false; tampilStatus();
+    try { var r = await apiSimpanIsian(body); terima(r); return r; } catch (e) { if (e.isian) terima(e.isian); else f.gagal = true; throw e; } finally { f.mengirim = false; tampilStatus(); }
   });
   antrean = kerja.catch(function () { /* antrean tetap jalan */ });
   return kerja;
+}
+
+// Tampilkan jawaban rekan setim yang baru masuk, tanpa mengganggu kolom yang sedang diketik.
+function segarkanLayar() {
+  var aktif = document.activeElement;
+  $app.querySelectorAll('[data-j],[data-f]').forEach(function (el) {
+    var k = el.hasAttribute('data-j') ? 'j:' + el.getAttribute('data-j') : el.getAttribute('data-f'), v = ambilNilai(F.isi, k) || '';
+    if (el === aktif || el.value === v) return;
+    el.value = v; tandaiTerisi(el);
+    if (el.tagName === 'TEXTAREA') tinggiOtomatis(el);
+  });
+  $app.querySelectorAll('[data-petugas]').forEach(function (c) { c.checked = F.isi.petugasHadir.indexOf(c.getAttribute('data-petugas')) >= 0; });
+  var d = document.getElementById('daftarResponden');
+  if (d && !d.contains(aktif)) d.innerHTML = htmlResponden();
+  document.getElementById('infoTerisi').textContent = teksTerisi(hitungF());
+  document.querySelectorAll('.titik button').forEach(function (el, i) { el.classList.toggle('lengkap', langkahLengkap(F.langkah[i])); el.innerHTML = labelLangkah(F.langkah[i]); });
 }
 
 async function kirim(status, tombol) {
@@ -373,7 +471,7 @@ async function kirim(status, tombol) {
   try {
     var r = await simpanServer(f, status);
     if (status === 'selesai' && F === f) { location.hash = '#/selesai/' + encodeURIComponent(f.id); return; }
-    toast('Tersimpan: ' + r.butirTerisi + ' dari ' + r.totalButir + ' pertanyaan');
+    toast('Tersimpan: ' + r.butirTerisi + ' dari ' + r.totalButir + ' isian');
   } catch (e) { toast(e.message, 'galat'); if (e.isian && F === f) gambarForm(); }
   tombol.disabled = false; tombol.textContent = teks;
 }
@@ -520,14 +618,14 @@ async function tampilProgres() {
 // ------------------------------------------------------------ panduan
 function tampilPanduan() {
   $app.innerHTML = '<div class="kartu panduan"><h2>Panduan petugas</h2><ol>' +
-    '<li><b>Pilih lokus.</b> Di <a href="#/">Isian</a>, pilih provinsi, kabupaten atau kota, lalu sekolah, dinas, atau BPMP yang dikunjungi.</li>' +
+    '<li><b>Pilih lokus.</b> Di <a href="#/">Isian</a>, ketuk nama tim, lalu sekolah, dinas, atau BPMP yang dikunjungi. Tim cukup dipilih sekali.</li>' +
     '<li><b>Catat kehadiran.</b> Isi tanggal, petugas, pendamping dinas, dan responden.</li>' +
-    '<li><b>Isi jawaban.</b> Bacakan pertanyaan utama. Pakai pendalaman bila jawaban belum lengkap. Pertanyaan BOS Kinerja hanya muncul untuk sekolah penerima.</li>' +
+    '<li><b>Isi jawaban.</b> Bacakan pertanyaan utama. Pakai pendalaman bila jawaban belum lengkap. Sudah hafal? Ketuk <i>Ringkas</i> untuk menyembunyikannya. Malas mengetik? Ketuk ikon mikrofon di keyboard HP dan ucapkan kesimpulannya. Pertanyaan BOS Kinerja hanya muncul untuk sekolah penerima.</li>' +
     '<li><b>Kirim.</b> Langkah terakhir menampilkan bagian yang belum lengkap. Setelah lengkap, ketuk <i>Kirim sebagai selesai</i>.</li>' +
     '<li><b>Buat laporan.</b> Di <a href="#/laporan">Laporan</a>, pilih tim, tulis temuan dan rekomendasi, lalu unduh Word. Jawaban masuk apa adanya.</li>' +
-    '<li><b>Periksa Word.</b> Cek ulang isinya, lengkapi titik-titik, dan tempel foto di Dokumentasi Kegiatan.</li></ol></div>' +
-    '<div class="kartu panduan"><h2>Bila sinyal putus</h2><ul><li>Lanjut mengetik. Isian tersimpan di HP dan terkirim saat pindah langkah atau saat mengetuk <i>Simpan</i>.</li>' +
-    '<li>Lokus berlabel <i>Belum terkirim</i> perlu dibuka lagi saat ada sinyal, lalu ketuk <i>Simpan</i>. Jangan hapus data browser sebelum itu.</li>' +
+    '<li><b>Periksa Word.</b> Cek ulang isinya, lengkapi titik-titik, tempel foto di Dokumentasi Kegiatan, lalu unggah lewat tautan di microsite kegiatan.</li></ol></div>' +
+    '<div class="kartu panduan"><h2>Bila sinyal putus</h2><ul><li>Lanjut mengetik. Isian tersimpan di HP dan dikirim otomatis saat sinyal kembali. Statusnya tampil di atas tombol bawah.</li>' +
+    '<li>Lokus berlabel <i>Belum terkirim</i> perlu dibuka lagi saat ada sinyal. Jangan hapus data browser sebelum itu.</li>' +
     '<li>Satu lokus boleh diisi dari beberapa HP. Bila pertanyaan yang sama diubah dua orang, yang tersimpan adalah kiriman terakhir.</li></ul></div>' +
     '<details class="kartu panduan"><summary>Untuk koordinator</summary><ul><li>Lokus, tim, petugas, dan pertanyaan diubah di spreadsheet <b>BOSP2027_Data_Master</b>. Setelah itu ketuk <i>Muat ulang data</i> di beranda.</li>' +
     '<li>Hasil ada di <b>BOSP2027_Hasil_Isian</b>. Sheet Rekap terhitung otomatis.</li><li>Jangan mengubah ID Butir, ID Lokus, atau ID Tim yang sudah ada isiannya.</li></ul></details>';

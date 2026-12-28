@@ -17,7 +17,7 @@ var Laporan = (function () {
 
   function susunBagian(bank, l, jawaban) {
     var bagian = [], peta = {};
-    bank.filter(function (b) { return b.instrumen === l.jenis; }).forEach(function (b) {
+    bank.filter(function (b) { return b.instrumen === l.jenis && b.bagian !== 'Kehadiran'; }).forEach(function (b) {
       var g = peta[b.bagian];
       if (!g) { g = peta[b.bagian] = { huruf: String.fromCharCode(65 + bagian.length), nama: tanpaKode(b.bagian), catatan: '', sub: [] }; bagian.push(g); }
       if (b.khususKinerja && l.penerimaKinerja !== 'Ya') { g.catatan = 'Sekolah ini bukan penerima BOS Kinerja 2026.'; return; }
@@ -44,9 +44,10 @@ var Laporan = (function () {
       }),
       lokus: lokus.map(function (l) {
         var x = isian[l.idLokus] || { jawaban: {}, responden: [] };
+        var tempat = master.bank.filter(function (b) { return b.instrumen === l.jenis && b.sub === 'Tempat wawancara'; }).map(function (b) { return x.jawaban[b.idButir]; })[0];
         return {
           judul: (l.jenis === 'Sekolah' ? 'Hasil Kegiatan FGD ' : 'Hasil Wawancara ') + l.nama,
-          lokasi: l.kabKota + ', ' + l.provinsi + (l.npsn ? ' (NPSN ' + l.npsn + ')' : ''),
+          lokasi: (Aturan.kosong(tempat) || tempat === l.nama ? '' : String(tempat).trim() + ', ') + l.kabKota + ', ' + l.provinsi + (l.npsn ? ' (NPSN ' + l.npsn + ')' : ''),
           tanggal: tanggalPanjang(x.tanggalPelaksanaan),
           responden: x.responden.length ? x.responden.map(function (r) { return r.nama + ' (' + r.peran + ')'; }).join(', ') : KOSONG,
           bagian: susunBagian(master.bank, l, x.jawaban)

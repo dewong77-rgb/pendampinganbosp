@@ -113,3 +113,41 @@ textarea.input{resize:vertical;line-height:1.45;min-height:96px;display:block}
 .titik button.aktif.lengkap{background:var(--navy);color:#fff}
 .tabel-kecil td:not(:first-child){white-space:nowrap}
 .tabel-kecil th,.tabel-kecil td{padding:4px}
+
+/* pilihan tim */
+.pilih-tim{display:grid;grid-template-columns:1fr auto;gap:0 10px;width:100%;text-align:left;border:1px solid #CFCAC4;background:#fff;border-radius:10px;padding:12px;margin-top:8px;font:inherit;color:inherit;cursor:pointer}
+.pilih-tim span{font-size:13px;color:var(--abu)}
+.pilih-tim small{grid-column:1/-1;font-size:14px;color:var(--abu)}
+.pilih-tim:active{background:var(--biru-muda)}
+.tim-aktif{display:flex;justify-content:space-between;align-items:center;gap:12px}
+
+/* langkah, sub bagian, dan pertanyaan */
+.titik{flex-wrap:wrap;overflow:visible}
+.titik button{height:auto;min-height:40px;padding:6px 14px;border-radius:20px;font-size:14px}
+.titik small{opacity:.8}
+.mode{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--abu);margin-bottom:4px}
+.mode button{border:1px solid #CFCAC4;background:#fff;border-radius:99px;padding:6px 14px;min-height:40px;font:inherit;cursor:pointer;color:inherit}
+.mode button.aktif{background:var(--biru-muda);border-color:var(--navy);color:var(--navy);font-weight:600}
+.sub{font-size:15px;color:var(--navy);background:var(--biru-muda);margin:18px -16px 0;padding:10px 16px}
+.sub+.butir{border-top:0}
+.butir{scroll-margin-top:130px}
+.butir-teks{display:flex;gap:10px;align-items:flex-start}
+.nomor{flex:0 0 auto;min-width:28px;height:28px;border-radius:14px;background:var(--abu-muda);text-align:center;line-height:28px;font-size:14px}
+.terisi .nomor{background:var(--ok);color:#fff}
+.pendalaman,.data-prov,.cermati{font-size:14px}
+.bantu{margin:8px 0 6px}
+.bantu summary{cursor:pointer;font-size:14px;font-weight:600;color:#8A5A00;padding:6px 0}
+.bantu .pendalaman{margin:2px 0 6px}
+.pegangan{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px}
+details.profil summary .kecil{font-weight:400;display:block}
+
+/* status simpan */
+.navbawah{flex-wrap:wrap}
+.status-simpan{flex:1 0 100%;text-align:center;font-size:13px;color:var(--abu)}
+.status-simpan.ok{color:var(--ok)}.status-simpan.gagal{color:var(--galat);font-weight:600}
+.toast{bottom:112px}
+.isi{padding-bottom:140px}
+#kartuIsi{scroll-margin-top:126px}
+.toast{width:max-content}
+.nomor-kurang{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.nomor-kurang a{min-width:44px;height:44px;line-height:42px;text-align:center;border:1px solid #D6B45A;border-radius:10px;background:#fff;text-decoration:none;font-weight:600}
