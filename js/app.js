@@ -99,6 +99,12 @@ async function tampilBeranda() {
     };
   }
   gambar();
+  // Lokus bisa diganti koordinator sewaktu-waktu. Daftar tampil dulu dari simpanan HP, lalu dicocokkan dengan server.
+  ambilMaster(true).then(function (baru) {
+    if (JSON.stringify(baru.lokus) === JSON.stringify(m.lokus) && JSON.stringify(baru.tim) === JSON.stringify(m.tim)) return;
+    m = baru; provList = Array.from(new Set(m.lokus.map(function (s) { return s.provinsi; })));
+    if (tiket === tiketRute) { gambar(); toast('Daftar lokus diperbarui'); }
+  }).catch(function (e) { console.warn('segarkan daftar lokus', e); });
   // Tunggu kiriman yang masih berjalan supaya status lokus yang baru ditinggalkan sudah benar.
   antrean.then(apiGetProgress).then(function (p) {
     p.lokus.forEach(function (s) { status[s.idLokus] = s; });
