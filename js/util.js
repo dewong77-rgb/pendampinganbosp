@@ -34,6 +34,8 @@ function debounce(fn, ms) {
 }
 
 var kosong = Aturan.kosong;
+// Sekolah yang data realisasinya belum ada di Data Master. Status penerima BOS Kinerja-nya belum tentu "bukan penerima".
+function kinerjaBelumPasti(l) { return l.jenis === 'Sekolah' && l.penerimaKinerja !== 'Ya' && kosong(l.paguReguler); }
 
 var toastTimer;
 function toast(pesan, jenis) {

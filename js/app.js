@@ -84,7 +84,7 @@ async function tampilBeranda() {
     $app.innerHTML = (daftar.length ? terpilih : pilih) +
       daftar.map(function (s) {
         return '<a class="kartu lokus" href="#/isi/' + encodeURIComponent(s.idLokus) + '"><div><b>' + esc(s.nama) + '</b><div class="kecil">' +
-          (s.jenis === 'Sekolah' ? 'NPSN ' + esc(s.npsn) + (s.penerimaKinerja === 'Ya' ? ' · Penerima BOS Kinerja' : '') : '<span class="lencana upt">' + esc(JENIS[s.jenis]) + '</span>') +
+          (s.jenis === 'Sekolah' ? 'NPSN ' + esc(s.npsn) + (s.penerimaKinerja === 'Ya' ? ' · Penerima BOS Kinerja' : kinerjaBelumPasti(s) ? ' · Data realisasi belum tersedia' : '') : '<span class="lencana upt">' + esc(JENIS[s.jenis]) + '</span>') +
           '</div></div><div class="kanan">' + lencana(status[s.idLokus]) + (bacaLokal(K.draft + s.idLokus) ? ' <span class="lencana info">Belum terkirim</span>' : '') + '</div></a>';
       }).join('') +
       (t ? '<a class="btn besar" href="#/laporan/' + encodeURIComponent(t.idTim) + '">Laporan Word tim ini</a>' : '') +
@@ -170,7 +170,10 @@ async function tampilForm(id) {
 function susunLangkah(m, s) {
   // Satu langkah per bagian instrumen, sama dengan urutan dokumen. Bagian Kehadiran menyatu dengan langkah pertama.
   var l = [{ id: 'hadir', judul: 'Kehadiran', butir: [] }];
-  Aturan.butirLokus(m.bank, s).forEach(function (b) {
+  var butir = Aturan.butirLokus(m.bank, s);
+  // Status penerima belum diketahui: pertanyaan BOS Kinerja tetap bisa diisi, tetapi tidak wajib.
+  if (kinerjaBelumPasti(s)) butir = butir.concat(m.bank.filter(function (b) { return b.instrumen === s.jenis && b.khususKinerja; }).map(function (b) { return Object.assign({}, b, { wajib: false }); }));
+  butir.forEach(function (b) {
     if (b.bagian === 'Kehadiran') return l[0].butir.push(b);
     var akhir = l[l.length - 1];
     if (akhir.id !== b.bagian) { akhir = { id: b.bagian, judul: b.bagian.replace(/^[A-Z]\s+/, ''), butir: [] }; l.push(akhir); }
@@ -188,6 +191,8 @@ function kurangHadir() {
   i.responden.forEach(function (r, n) { if (kosong(r.nama) || kosong(r.peran)) k.push('Responden ke-' + (n + 1) + ': nama dan peran'); });
   return k;
 }
+// Hijau hanya bila ada isinya. Bagian yang seluruhnya tidak wajib tidak ditandai lengkap selama masih kosong.
+function langkahHijau(l) { return langkahLengkap(l) && (l.id === 'hadir' || l.butir.some(function (b) { return !kosong(F.isi.jawaban[b.idButir]); })); }
 function kekurangan() {
   var k = kurangHadir().map(function (x) { return { label: x, langkah: 0 }; });
   hitungF().kurang.forEach(function (x) {
@@ -224,6 +229,9 @@ function htmlProfil() {
   }
   function status(v) { return kosong(v) ? '' : '<span class="lencana ' + (/sudah/i.test(v) ? 'ok' : 'sedang') + '">' + esc(v) + '</span>'; }
   var kin = s.penerimaKinerja === 'Ya';
+  if (kinerjaBelumPasti(s)) {
+    return h + 'Profil sekolah <span class="kecil">Data realisasi belum tersedia</span></summary><div class="profil-isi"><p>Pagu, realisasi, dan status penerima BOS Kinerja sekolah ini belum ada di data. Tanyakan langsung ke sekolah.</p>' + htmlPegangan('Sekolah') + '</div></details>';
+  }
   return h + 'Profil sekolah <span class="kecil">Realisasi Reguler ' + esc(persen(s.realisasiReguler, s.paguReguler) || '-') + (kin ? ', Kinerja ' + esc(persen(s.realisasiKinerja, s.paguKinerja) || '-') : '') + '</span></summary><div class="profil-isi"><table class="tabel-kecil"><thead><tr><th></th><th>Pagu (Rp)</th><th>Realisasi (Rp)</th><th>%</th></tr></thead><tbody>' +
     baris('BOS Reguler', s.paguReguler, s.realisasiReguler) + (kin ? baris('BOS Kinerja', s.paguKinerja, s.realisasiKinerja) : '') + '</tbody></table>' +
     '<div class="chips-profil">' + (kin ? status(s.statusRkas) + status(s.statusBku) : '<span class="lencana">Bukan penerima BOS Kinerja</span>') + '</div>' +
@@ -240,7 +248,7 @@ function gambarForm() {
     '<div class="kecil">' + (s.npsn ? 'NPSN ' + esc(s.npsn) : esc(JENIS[s.jenis])) + ' · ' + esc(s.kabKota) + ' · ' + esc(s.provinsi) + '</div>' +
     '<div class="bar"><div style="width:' + (hit.total ? hit.terisi / hit.total * 100 : 0) + '%"></div></div><div class="kecil" id="infoTerisi">' + teksTerisi(hit) + '</div>' +
     '<div class="titik">' + F.langkah.map(function (x, i) {
-      return '<button class="' + (i === F.step ? 'aktif ' : '') + (langkahLengkap(x) ? 'lengkap' : '') + '" data-ke="' + i + '"' + (i === F.step ? ' aria-current="step"' : '') + '>' + labelLangkah(x) + '</button>';
+      return '<button class="' + (i === F.step ? 'aktif ' : '') + (langkahHijau(x) ? 'lengkap' : '') + '" data-ke="' + i + '"' + (i === F.step ? ' aria-current="step"' : '') + '>' + labelLangkah(x) + '</button>';
     }).join('') + '</div></div>' + htmlProfil() + (F.kabar ? '<div class="info">' + esc(F.kabar) + '</div>' : '') +
     '<div class="kartu" id="kartuIsi"><div class="kecil">Langkah ' + (F.step + 1) + ' dari ' + n + '</div><h2>' + esc(l.judul) + '</h2>' +
     (l.id === 'hadir' ? htmlHadir() : l.id === 'periksa' ? htmlPeriksa(hit) : htmlBagian(l)) + '</div>' +
@@ -262,7 +270,9 @@ function tinggiOtomatis(t) { t.style.height = 'auto'; t.style.height = Math.max(
 // Pertanyaan satu bagian, dengan judul sub bagian seperti di dokumen instrumen.
 function htmlBagian(l) {
   var ringkas = !!bacaLokal(K.ringkas), sub = '';
-  return '<div class="mode"><span>Pendalaman</span><button data-ringkas="" class="' + (ringkas ? '' : 'aktif') + '">Tampilkan</button><button data-ringkas="1" class="' + (ringkas ? 'aktif' : '') + '">Ringkas</button></div>' +
+  var opsional = l.butir.every(function (b) { return b.khususKinerja && !b.wajib; });
+  return (opsional ? '<div class="info">Status penerima BOS Kinerja sekolah ini belum diketahui. Isi bagian ini bila sekolah menerima BOS Kinerja 2026. Bila tidak, lewati saja.</div>' : '') +
+    '<div class="mode"><span>Pendalaman</span><button data-ringkas="" class="' + (ringkas ? '' : 'aktif') + '">Tampilkan</button><button data-ringkas="1" class="' + (ringkas ? 'aktif' : '') + '">Ringkas</button></div>' +
     l.butir.map(function (b) {
       var judul = b.sub !== sub ? '<h3 class="sub">' + esc(b.sub.replace(/^\d+\.([A-Z])\s+/, '$1. ')) + '</h3>' : '';
       sub = b.sub;
@@ -358,7 +368,7 @@ function ubah(k, v) {
   var hit = hitungF();
   document.getElementById('infoTerisi').textContent = teksTerisi(hit);
   document.querySelector('.bar > div').style.width = (hit.total ? hit.terisi / hit.total * 100 : 0) + '%';
-  document.querySelectorAll('.titik button').forEach(function (el, i) { el.classList.toggle('lengkap', langkahLengkap(F.langkah[i])); el.innerHTML = labelLangkah(F.langkah[i]); });
+  document.querySelectorAll('.titik button').forEach(function (el, i) { el.classList.toggle('lengkap', langkahHijau(F.langkah[i])); el.innerHTML = labelLangkah(F.langkah[i]); });
 }
 
 function tandaiTerisi(el) { var b = el.closest('.butir'); if (b) b.classList.toggle('terisi', !kosong(el.value)); }
@@ -468,7 +478,7 @@ function segarkanLayar() {
   var d = document.getElementById('daftarResponden');
   if (d && !d.contains(aktif)) d.innerHTML = htmlResponden();
   document.getElementById('infoTerisi').textContent = teksTerisi(hitungF());
-  document.querySelectorAll('.titik button').forEach(function (el, i) { el.classList.toggle('lengkap', langkahLengkap(F.langkah[i])); el.innerHTML = labelLangkah(F.langkah[i]); });
+  document.querySelectorAll('.titik button').forEach(function (el, i) { el.classList.toggle('lengkap', langkahHijau(F.langkah[i])); el.innerHTML = labelLangkah(F.langkah[i]); });
 }
 
 async function kirim(status, tombol) {

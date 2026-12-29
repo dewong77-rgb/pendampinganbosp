@@ -16,11 +16,15 @@ var Laporan = (function () {
   }
 
   function susunBagian(bank, l, jawaban) {
-    var bagian = [], peta = {};
+    var bagian = [], peta = {}, belumPasti = kinerjaBelumPasti(l);
+    var adaKinerja = bank.some(function (b) { return b.khususKinerja && !Aturan.kosong(jawaban[b.idButir]); });
     bank.filter(function (b) { return b.instrumen === l.jenis && b.bagian !== 'Kehadiran'; }).forEach(function (b) {
       var g = peta[b.bagian];
       if (!g) { g = peta[b.bagian] = { huruf: String.fromCharCode(65 + bagian.length), nama: tanpaKode(b.bagian), catatan: '', sub: [] }; bagian.push(g); }
-      if (b.khususKinerja && l.penerimaKinerja !== 'Ya') { g.catatan = 'Sekolah ini bukan penerima BOS Kinerja 2026.'; return; }
+      if (b.khususKinerja && l.penerimaKinerja !== 'Ya' && !(belumPasti && adaKinerja)) {
+        g.catatan = belumPasti ? 'Status penerima BOS Kinerja 2026 sekolah ini belum diketahui.' : 'Sekolah ini bukan penerima BOS Kinerja 2026.';
+        return;
+      }
       var s = g.sub[g.sub.length - 1];
       if (!s || s.kunci !== b.sub) { s = { kunci: b.sub, no: g.sub.length + 1, nama: tanpaKode(b.sub), butir: [] }; g.sub.push(s); }
       s.butir.push({ pertanyaan: b.pertanyaan, jawaban: baris(jawaban[b.idButir]) });
