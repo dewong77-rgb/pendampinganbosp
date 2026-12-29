@@ -229,8 +229,8 @@ function htmlProfil() {
   }
   function status(v) { return kosong(v) ? '' : '<span class="lencana ' + (/sudah/i.test(v) ? 'ok' : 'sedang') + '">' + esc(v) + '</span>'; }
   var kin = s.penerimaKinerja === 'Ya';
-  if (kinerjaBelumPasti(s)) {
-    return h + 'Profil sekolah <span class="kecil">Data realisasi belum tersedia</span></summary><div class="profil-isi"><p>Pagu, realisasi, dan status penerima BOS Kinerja sekolah ini belum ada di data. Tanyakan langsung ke sekolah.</p>' + htmlPegangan('Sekolah') + '</div></details>';
+  if (kosong(s.paguReguler)) {
+    return h + 'Profil sekolah <span class="kecil">Data realisasi belum tersedia</span></summary><div class="profil-isi"><p>Pagu, realisasi, status RKAS, dan status BKU sekolah ini belum ada di data. Tanyakan langsung ke sekolah, lalu catat di jawaban.</p>' + htmlPegangan('Sekolah') + '</div></details>';
   }
   return h + 'Profil sekolah <span class="kecil">Realisasi Reguler ' + esc(persen(s.realisasiReguler, s.paguReguler) || '-') + (kin ? ', Kinerja ' + esc(persen(s.realisasiKinerja, s.paguKinerja) || '-') : '') + '</span></summary><div class="profil-isi"><table class="tabel-kecil"><thead><tr><th></th><th>Pagu (Rp)</th><th>Realisasi (Rp)</th><th>%</th></tr></thead><tbody>' +
     baris('BOS Reguler', s.paguReguler, s.realisasiReguler) + (kin ? baris('BOS Kinerja', s.paguKinerja, s.realisasiKinerja) : '') + '</tbody></table>' +
